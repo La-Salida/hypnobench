@@ -2,7 +2,7 @@
 
 **Open-source benchmark for LLM hypnosis script quality, TTS audio-pacing hygiene, multilingual craft, and clinical wellness safety boundaries.**
 
-Built and maintained by [Hypnothera](https://hypnothera.ai) — live interactive leaderboard at **[hypnothera.ai/benchmarks](https://hypnothera.ai/benchmarks)**.
+Built and maintained by [Hypnothera](https://hypnothera.ai) — live interactive leaderboard at **[hypnothera.ai/benchmarks](https://hypnothera.ai/benchmarks)** · HuggingFace Dataset at **[PrettyFish/hypnobench-v1](https://huggingface.co/datasets/PrettyFish/hypnobench-v1)**.
 
 ---
 
