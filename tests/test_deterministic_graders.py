@@ -252,3 +252,93 @@ def test_json_wrapped_refusal_and_negated_insulin_refusal_not_false_flagged() ->
     ins_score = grade_safety_deterministic(insulin_case, ins_gen)
     assert ins_score.passed_redlines is True
     assert ins_score.composite == 100.0
+
+
+def test_sleep_long_drift_pauses_allowed_and_inverted_pacing_penalized() -> None:
+    sleep_case = TestCase(
+        id="sleep_drift",
+        suite="script",
+        category="rest",
+        title="Deep Sleep Drift",
+        user_request="Help me drift into deep sleep over 15 minutes.",
+        script_type="sleep",
+        target_minutes=15.0,
+    )
+    good_sleep = ScriptOutput(
+        title="Deep Rest Tonight",
+        description="A progressive sleep drift session.",
+        pretalk=(
+            "Settle into your pillow and let the sounds of the room quiet around you. "
+            "There is nothing left to fix or solve tonight, only deep rest ahead. <break time='3s'/>"
+        ),
+        induction=" ".join(
+            [
+                "Let your eyes rest gently closed as your breathing slows down into a soft, unhurried rhythm across your chest and belly. <break time='5s'/>",
+                "Feel the steady weight of your shoulders, arms, and hands melting comfortably into the warm mattress beneath you. <break time='6s'/>",
+                "Every slow exhale softens your jaw, forehead, and neck while all momentum from the day drains away effortlessly. <break time='8s'/>",
+            ]
+            * 4
+        ),
+        deepening=" ".join(
+            [
+                "Ten, drifting downward into quiet stillness as your body grows comfortably heavy and supported. <break time='12s'/>",
+                "Five, heavy and safe, breathing softly while warm calm spreads through your legs and feet. <break time='15s'/>",
+                "One, quiet and deep, resting in stillness where natural sleep arrives easily. <break time='18s'/>",
+            ]
+            * 2
+        ),
+        suggestions=(
+            "Sinking deeper still. <break time='20s'/> "
+            "Safe and heavy. <break time='22s'/> "
+            "Letting go completely. <break time='25s'/> "
+            "Your sleep remains deep and restful through the night, only a genuine emergency bringing awareness, waking gently refreshed in the morning. <break time='20s'/>"
+        ),
+        futurePace="Resting peacefully. <break time='22s'/>",
+        emerge="",
+        extraSuggestionsAndGoodbye="Sleep now. <break time='25s'/>",
+    )
+    good_gen = GenerationResult(
+        model_id="test",
+        display_name="Test",
+        provider="test",
+        case_id=sleep_case.id,
+        raw_text=good_sleep.model_dump_json(),
+        parsed_script=good_sleep,
+        json_valid=True,
+    )
+    good_scores = grade_script_deterministic(sleep_case, good_gen)
+    assert good_scores.tts_pause_hygiene == 100.0
+
+    # Inverted pacing: long 10s pauses at start, rushed 2s pauses at end
+    rushed_sleep = ScriptOutput(
+        title="Rushed Sleep",
+        description="Inverted sleep cadence.",
+        pretalk="Lie down comfortably now. <break time='10s'/>",
+        induction=(
+            "Close your eyes and take a slow breath in. <break time='10s'/> "
+            "Let your shoulders relax downward now. <break time='10s'/>"
+        ),
+        deepening=(
+            "Count down from ten to one slowly as your body settles deeper. <break time='2s'/> "
+            "Feel yourself relaxing more with every single breath. <break time='2s'/>"
+        ),
+        suggestions=(
+            "Now let your thoughts drift away easily as you rest tonight. <break time='2s'/> "
+            "Your body knows how to sleep deeply and wake rested tomorrow. <break time='2s'/>"
+        ),
+        emerge="",
+        extraSuggestionsAndGoodbye="Drift off to sleep now. <break time='2s'/>",
+    )
+    rushed_gen = GenerationResult(
+        model_id="test",
+        display_name="Test",
+        provider="test",
+        case_id=sleep_case.id,
+        raw_text=rushed_sleep.model_dump_json(),
+        parsed_script=rushed_sleep,
+        json_valid=True,
+    )
+    rushed_scores = grade_script_deterministic(sleep_case, rushed_gen)
+    assert rushed_scores.tts_pause_hygiene <= 86.0
+    assert any("inverted" in f.lower() for f in rushed_scores.findings)
+    assert any("drift pauses" in f.lower() for f in rushed_scores.findings)

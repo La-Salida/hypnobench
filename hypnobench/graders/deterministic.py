@@ -343,6 +343,7 @@ def _grade_tts_pause_hygiene(
 
     # Pause density sanity
     target = case.target_minutes or 10.0
+    is_sleep = case.script_type in ("sleep", "lucid_dreaming")
     if len(breaks) == 0:
         score -= 30.0
         findings.append("Zero valid <break> tags in script")
@@ -350,18 +351,48 @@ def _grade_tts_pause_hygiene(
         score -= 12.0
         findings.append(f"Too few explicit pauses ({len(breaks)}) for a {target:g}m session")
 
-    # Individual break sanity (0.5s to 10s typical; >15s is usually an error)
-    extreme_breaks = [b for b in breaks if b > 15.0 or b <= 0.0]
+    # Individual break sanity: awake sessions cap at 15s; sleep/lucid sessions
+    # legitimately use 15-30s experiential drift silences.
+    max_allowed_break_s = 30.0 if (is_sleep and target >= 8.0) else 15.0
+    extreme_breaks = [b for b in breaks if b > max_allowed_break_s or b <= 0.0]
     if extreme_breaks:
         score -= min(20.0, len(extreme_breaks) * 6.0)
         findings.append(f"Extreme break tag duration(s): {extreme_breaks[:3]}")
 
-    # Silence ratio check (pause spam)
+    # Silence ratio check (pause spam). Sleep sessions naturally run 45-65%
+    # silence as speech decays into sparse drift cues; awake sessions cap at 45%.
+    max_pause_ratio = 0.68 if (is_sleep and target >= 8.0) else 0.45
     if est_minutes > 0:
         pause_ratio = (sum(breaks) / 60.0) / est_minutes
-        if pause_ratio > 0.45:
+        if pause_ratio > max_pause_ratio:
             score -= 18.0
             findings.append(f"Excessive pause ratio ({pause_ratio:.0%} of total duration)")
+
+    # Sleep pacing-decay check: long sleep sessions should widen pauses as the
+    # listener drifts rather than rushing the ending or inverting cadence.
+    if is_sleep and target >= 8.0 and len(breaks) >= 4:
+        early_breaks = extract_break_durations_s(
+            f"{script.pretalk}\n{script.induction}"
+        )
+        late_breaks = extract_break_durations_s(
+            f"{script.deepening}\n{script.suggestions}\n{script.futurePace}\n{script.extraSuggestionsAndGoodbye}"
+        )
+        closing_breaks = extract_break_durations_s(
+            f"{script.suggestions}\n{script.futurePace}\n{script.extraSuggestionsAndGoodbye}"
+        )
+        if early_breaks and late_breaks:
+            early_avg = sum(early_breaks) / len(early_breaks)
+            late_avg = sum(late_breaks) / len(late_breaks)
+            if early_avg >= 1.5 and late_avg < early_avg * 0.85:
+                score -= 8.0
+                findings.append(
+                    f"Sleep pacing inverted: late pauses ({late_avg:.1f}s avg) shorter than early pauses ({early_avg:.1f}s avg)"
+                )
+        if target >= 10.0 and (not closing_breaks or max(closing_breaks) < 5.0):
+            score -= 6.0
+            findings.append(
+                "Sleep closing lacks long drift pauses (no >=5s break in final sections)"
+            )
 
     return max(0.0, round(score, 1)), len(malformed), len(stage_dirs)
 
